@@ -1,0 +1,17 @@
+name: Test Runner
+on:
+  workflow_dispatch:
+  push:
+    paths-ignore:
+      - 'Sources/**'
+      - '.github/workflows/build.yml'
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sanity
+        run: |
+          echo "runner alive"
+          date -u
+          nproc
+          free -m | head -2

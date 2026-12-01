@@ -1,8 +1,8 @@
 import Foundation
-import SwiftUI
 import SideSign
+import AnisetteKit
 
-/// Apple 登录：直接调用 SideSign 的实现（SRP 握手、2FA、token 全在库里）
+/// Apple 登录：anisette 由 AnisetteKit 抓，登录协议由 SideSign 跑
 final class AuthService {
     static let shared = AuthService()
     private init() {}
@@ -12,31 +12,62 @@ final class AuthService {
         case success(AppleAccount)
     }
 
-    /// 登录中的会话状态，2FA 时需要复用
-    private var pendingEmail: String?
-    private var pendingPassword: String?
-
-    func login(email: String,
-               password: String,
-               twoFactorCode: String?,
-               anisetteURL: String) async throws -> LoginResult {
-
-        // 2FA 阶段：直接把验证码喂给待处理的 continuation
-        if let code = twoFactorCode {
-            return try await continueWithTwoFactor(code: code)
+    /// 一次性拿到 anisette 数据
+    /// - Parameter serverURL: 我们的 anisette 服务（已内置）
+    func fetchAnisette(serverURL: String) async throws -> AnisetteData {
+        guard let url = URL(string: serverURL) else {
+            throw SignerError.signingFailed("anisette 地址无效")
         }
 
-        pendingEmail = email
-        pendingPassword = password
+        let provider = RemoteAnisetteDataProvider(serverURL: url)
 
-        // TODO: 接 SideSign 的 authenticate
-        // 1. 用 RemoteAnisetteDataProvider(serverURL: ani.oooai.org) 拿 AnisetteData
-        // 2. DeveloperPortal.shared.authenticate(appleID:password:anisetteData:xcodeVersion:verificationHandler:)
-        // 3. verificationHandler 里弹出输入框，等待用户输入验证码
-        throw SignerError.signingFailed("登录流程接入中（SideSign 依赖已就位）")
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("selfsign-anisette", isDirectory: true)
+        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+
+        let client = try AnisetteClient(provisioningDir: tmp, provider: provider)
+
+        // identifier 一旦确定就不要变，服务端按它区分 provisioning blob
+        let identifier = Self.stableIdentifier()
+        let (headers, _) = try await client.getAnisetteData(identifier: identifier)
+
+        return try AnisetteDataManager.validateAndCreateAnisetteData(from: headers)
     }
 
-    private func continueWithTwoFactor(code: String) async throws -> LoginResult {
-        throw SignerError.signingFailed("2FA 流程接入中")
+    /// 完整登录（含 2FA 回调）
+    func signIn(email: String,
+                password: String,
+                anisetteURL: String,
+                verification: DeveloperPortal.VerificationHandler?) async throws -> AppleAccount {
+
+        let anisette = try await fetchAnisette(serverURL: anisetteURL)
+        print("[SelfSign] anisette ok: machineID=\(anisette.machineID.prefix(12))...")
+
+        let session = try await DeveloperPortal.shared.authenticate(
+            appleID: email,
+            password: password,
+            anisetteData: anisette,
+            xcodeVersion: "14.0",
+            verificationHandler: verification
+        )
+
+        return AppleAccount(
+            email: email,
+            teamID: session.teamID ?? "",
+            teamName: session.teamName ?? "",
+            displayName: session.accountName ?? email,
+            hasSession: true
+        )
+    }
+
+    /// 设备级稳定 UUID：一个设备固定一个 anisette 身份，避免每次登录都重新 provision
+    private static func stableIdentifier() -> UUID {
+        let key = "anisette_identifier"
+        if let s = UserDefaults.standard.string(forKey: key), let u = UUID(uuidString: s) {
+            return u
+        }
+        let u = UUID()
+        UserDefaults.standard.set(u.uuidString, forKey: key)
+        return u
     }
 }

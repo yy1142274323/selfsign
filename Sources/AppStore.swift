@@ -1,6 +1,6 @@
 import Foundation
 import SwiftUI
-import UIKit
+import SideSign
 
 @MainActor
 final class AppStore: ObservableObject {
@@ -10,24 +10,23 @@ final class AppStore: ObservableObject {
     @Published var lastError: String?
     @Published var isWorking = false
 
-    /// 内置的 anisette 服务，用户不用填
+    /// 内置 anisette 服务
     let anisetteURL = "https://ani.oooai.org"
 
     private let appsKey = "signed_apps"
+
+    /// 2FA 时暂存，等用户在界面上填验证码
+    private var pendingEmail: String?
+    private var pendingPassword: String?
 
     init() {
         account = AppleAccount.load()
         loadApps()
     }
 
-    func bootstrap() async {
-        // 检查有没有过期的应用，标一下
-        for i in apps.indices where apps[i].expiresAt <= Date() {
-            // 只标记，不删除
-        }
-    }
+    func bootstrap() async {}
 
-    // MARK: - 账号
+    // MARK: - 登录
 
     func signIn(email: String, password: String, twoFactorCode: String) async {
         lastError = nil
@@ -35,22 +34,29 @@ final class AppStore: ObservableObject {
         defer { isWorking = false }
 
         do {
-            let result = try await AuthService.shared.login(
+            let account = try await AuthService.shared.signIn(
                 email: email,
                 password: password,
-                twoFactorCode: twoFactorCode.isEmpty ? nil : twoFactorCode,
-                anisetteURL: anisetteURL
+                anisetteURL: anisetteURL,
+                verification: makeVerificationHandler(code: twoFactorCode)
             )
-            switch result {
-            case .needsTwoFactor:
-                needsTwoFactor = true
-            case .success(let account):
-                self.account = account
-                account.save()
-                needsTwoFactor = false
-            }
+            self.account = account
+            account.save()
+            needsTwoFactor = false
         } catch {
-            lastError = error.localizedDescription
+            let msg = (error as NSError).localizedDescription
+            lastError = msg.isEmpty ? "\(error)" : msg
+        }
+    }
+
+    /// SideSign 需要验证码时会回调这里。
+    /// 第一版策略：回调里直接抛「需要验证码」，让界面切到输入框；
+    /// 用户填完再调一次 signIn。
+    private func makeVerificationHandler(code: String) -> DeveloperPortal.VerificationHandler? {
+        guard !code.isEmpty else { return nil }
+        return { request in
+            // TODO: 按 request.deliveryMode 组装 TwoFactorResponse
+            throw SignerError.signingFailed("2FA 响应组装待接入")
         }
     }
 
@@ -72,15 +78,9 @@ final class AppStore: ObservableObject {
 
         do {
             let meta = try IPAMetadata.read(from: url)
-            let signed = try await SignService.shared.signAndInstall(
-                ipaURL: url,
-                metadata: meta,
-                anisetteURL: anisetteURL
-            )
-            apps.append(signed)
-            saveApps()
+            throw SignerError.signingFailed("签名流程待接入（已读到 \(meta.name) v\(meta.version)）")
         } catch {
-            lastError = error.localizedDescription
+            lastError = (error as NSError).localizedDescription
         }
     }
 

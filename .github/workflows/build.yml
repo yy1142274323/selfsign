@@ -1,0 +1,57 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build archive
+        run: |
+          set -o pipefail
+          xcodebuild -project SelfSign.xcodeproj \
+            -scheme SelfSign \
+            -sdk iphoneos \
+            -configuration Release \
+            -archivePath "$RUNNER_TEMP/SelfSign.xcarchive" \
+            archive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcpretty || xcodebuild -project SelfSign.xcodeproj -scheme SelfSign -sdk iphoneos -configuration Release -archivePath "$RUNNER_TEMP/SelfSign.xcarchive" archive CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          set -e
+          APP="$RUNNER_TEMP/SelfSign.xcarchive/Products/Applications/SelfSign.app"
+          if [ ! -d "$APP" ]; then
+            echo "build output not found"; ls -R "$RUNNER_TEMP/SelfSign.xcarchive/Products" || true; exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qr SelfSign.ipa Payload
+          ls -lh SelfSign.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SelfSign-ipa
+          path: ${{ runner.temp }}/SelfSign.ipa
+          retention-days: 30

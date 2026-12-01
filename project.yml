@@ -10,6 +10,9 @@ packages:
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation.git
     from: 0.9.19
+  SideSign:
+    url: https://github.com/SideStore/SideSign.git
+    branch: main
 
 settings:
   base:
@@ -34,9 +37,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.oooai.selfsign
         INFOPLIST_FILE: Sources/Info.plist
         PRODUCT_NAME: SelfSign
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: "NO"
         SWIFT_OBJC_BRIDGING_HEADER: Sources/SelfSign-Bridging-Header.h
+        OTHER_LDFLAGS: "-ObjC"
     dependencies:
       - package: ZIPFoundation
+      - package: SideSign
+        product: SideSign

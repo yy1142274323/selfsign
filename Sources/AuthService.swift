@@ -51,11 +51,15 @@ final class AuthService {
             verificationHandler: verification
         )
 
+        // team 信息需要额外调 fetchTeams，第一版先存账号身份
+        let acc = session.account
+        let display = acc.name.isEmpty ? email : acc.name
+
         return AppleAccount(
-            email: email,
-            teamID: session.teamID ?? "",
-            teamName: session.teamName ?? "",
-            displayName: session.accountName ?? email,
+            email: acc.appleID.isEmpty ? email : acc.appleID,
+            teamID: acc.identifier,
+            teamName: display,
+            displayName: display,
             hasSession: true
         )
     }

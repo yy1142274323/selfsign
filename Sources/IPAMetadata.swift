@@ -1,6 +1,7 @@
 import Foundation
+import ZIPFoundation
 
-/// 从 IPA 里读出展示用的元信息
+/// 从 IPA 里读出展示用的元信息（不落地解压，直接流式读 zip 条目）
 struct IPAMetadata {
     var name: String
     var bundleIdentifier: String
@@ -8,31 +9,32 @@ struct IPAMetadata {
     var minimumOS: String
 
     static func read(from url: URL) throws -> IPAMetadata {
-        // 用系统解压能力读 Payload/*.app/Info.plist
-        let work = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ipa-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: work) }
-
-        let unzip = Process()
-        unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        unzip.arguments = ["-q", url.path, "Payload/*.app/Info.plist", "-d", work.path]
-        try unzip.run()
-        unzip.waitUntilExit()
-
-        guard let enumerator = FileManager.default.enumerator(at: work, includingPropertiesForKeys: nil) else {
-            throw SignerError.invalidIPA("包里没有 Info.plist")
+        guard let archive = Archive(url: url, accessMode: .read) else {
+            throw SignerError.invalidIPA("不是合法的 zip / IPA")
         }
-        var plistURL: URL?
-        for case let f as URL in enumerator where f.lastPathComponent == "Info.plist" {
-            plistURL = f
-            break
+
+        // 找 Payload/<Something>.app/Info.plist
+        var target: Entry?
+        for entry in archive {
+            let p = entry.path
+            guard p.hasPrefix("Payload/"), p.hasSuffix(".app/Info.plist") else { continue }
+            // 只取主 app，不要 PlugIns 里的扩展
+            let parts = p.split(separator: "/")
+            if parts.count == 3 {
+                target = entry
+                break
+            }
         }
-        guard let plistURL,
-              let data = try? Data(contentsOf: plistURL),
-              let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-        else {
-            throw SignerError.invalidIPA("Info.plist 读不出来")
+
+        guard let entry = target else {
+            throw SignerError.invalidIPA("包里找不到 Info.plist")
+        }
+
+        var data = Data()
+        _ = try archive.extract(entry) { chunk in data.append(chunk) }
+
+        guard let dict = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
+            throw SignerError.invalidIPA("Info.plist 解析失败")
         }
 
         let name = (dict["CFBundleDisplayName"] as? String)

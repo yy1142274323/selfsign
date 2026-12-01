@@ -7,7 +7,7 @@ struct AppListView: View {
     @State private var showSettings = false
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Group {
                 if store.apps.isEmpty {
                     emptyState
@@ -15,42 +15,38 @@ struct AppListView: View {
                     list
                 }
             }
-            .navigationTitle("已签名")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showSettings = true } label: {
-                        Image(systemName: "gearshape")
-                    }
+            .navigationBarTitle("已签名", displayMode: .inline)
+            .navigationBarItems(
+                leading: Button(action: { showSettings = true }) {
+                    Image(systemName: "gearshape")
+                },
+                trailing: Button(action: { showImporter = true }) {
+                    Image(systemName: "plus")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showImporter = true } label: {
-                        Image(systemName: "plus")
-                    }
-                }
-            }
+            )
             .fileImporter(
                 isPresented: $showImporter,
                 allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .data],
-                allowsMultipleSelection: false
-            ) { result in
-                handleImport(result)
-            }
+                allowsMultipleSelection: false,
+                onCompletion: handleImport
+            )
             .sheet(isPresented: $showSettings) {
-                SettingsView()
+                SettingsView().environmentObject(store)
             }
         }
+        .navigationViewStyle(.stack)
     }
 
     private var emptyState: some View {
         VStack(spacing: 14) {
             Image(systemName: "shippingbox")
                 .font(.system(size: 46, weight: .light))
-                .foregroundStyle(.tertiary)
+                .foregroundColor(.gray.opacity(0.5))
             Text("还没有应用")
                 .font(.headline)
             Text("点右上角 + 选一个 IPA 文件")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundColor(.secondary)
         }
     }
 
@@ -59,11 +55,15 @@ struct AppListView: View {
             ForEach(store.apps) { app in
                 AppRow(app: app)
             }
-            .onDelete { indexSet in
-                for i in indexSet { store.remove(store.apps[i]) }
-            }
+            .onDelete(perform: delete)
         }
         .listStyle(.plain)
+    }
+
+    private func delete(at offsets: IndexSet) {
+        for i in offsets {
+            store.remove(store.apps[i])
+        }
     }
 
     private func handleImport(_ result: Result<[URL], Error>) {
@@ -88,7 +88,7 @@ struct AppRow: View {
                 .overlay(
                     Text(String(app.name.prefix(1)))
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(.tint)
+                        .foregroundColor(.accentColor)
                 )
 
             VStack(alignment: .leading, spacing: 3) {
@@ -96,7 +96,7 @@ struct AppRow: View {
                     .font(.body.weight(.medium))
                 Text("\(app.bundleIdentifier) · v\(app.version)")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundColor(.secondary)
                     .lineLimit(1)
             }
 
@@ -104,12 +104,11 @@ struct AppRow: View {
 
             Text(app.statusText)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(app.isExpiringSoon ? .orange : .green)
+                .foregroundColor(app.isExpiringSoon ? .orange : .green)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
                 .background(
-                    (app.isExpiringSoon ? Color.orange : Color.green)
-                        .opacity(0.14)
+                    (app.isExpiringSoon ? Color.orange : Color.green).opacity(0.14)
                 )
                 .clipShape(Capsule())
         }

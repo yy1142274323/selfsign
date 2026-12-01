@@ -14,12 +14,12 @@ struct LoginView: View {
             VStack(spacing: 10) {
                 Image(systemName: "signature")
                     .font(.system(size: 52, weight: .light))
-                    .foregroundStyle(.tint)
+                    .foregroundColor(.accentColor)
                 Text("SelfSign")
                     .font(.largeTitle.weight(.semibold))
                 Text("输入 Apple ID，把 IPA 装到这台设备上")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundColor(.secondary)
             }
             .padding(.bottom, 36)
 
@@ -28,16 +28,12 @@ struct LoginView: View {
                     .textContentType(.username)
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                    .disableAutocorrection(true)
                     .padding(14)
                     .background(Color(.secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .cornerRadius(10)
 
-                SecureField("密码", text: $password)
-                    .textContentType(.password)
-                    .padding(14)
-                    .background(Color(.secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                SecureTextField(placeholder: "密码", text: $password)
 
                 if store.needsTwoFactor {
                     TextField("双重认证验证码", text: $code2fa)
@@ -45,24 +41,26 @@ struct LoginView: View {
                         .textContentType(.oneTimeCode)
                         .padding(14)
                         .background(Color(.secondarySystemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .cornerRadius(10)
                 }
             }
             .padding(.horizontal, 24)
 
-            Button {
+            Button(action: {
                 Task { await signIn() }
-            } label: {
-                HStack {
-                    if isLoading { ProgressView().tint(.white) }
+            }) {
+                HStack(spacing: 8) {
+                    if isLoading {
+                        ProgressView().progressViewStyle(.circular)
+                    }
                     Text(isLoading ? "登录中…" : (store.needsTwoFactor ? "验证" : "登录"))
-                        .fontWeight(.medium)
+                        .font(.body.weight(.medium))
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .background(canSubmit ? Color.accentColor : Color.gray.opacity(0.35))
-                .foregroundStyle(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(.white)
+                .cornerRadius(10)
             }
             .disabled(!canSubmit || isLoading)
             .padding(.horizontal, 24)
@@ -71,7 +69,7 @@ struct LoginView: View {
             if let err = store.lastError {
                 Text(err)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundColor(.red)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
                     .padding(.top, 12)
@@ -79,9 +77,9 @@ struct LoginView: View {
 
             Spacer()
 
-            Text("凭据只保存在本机钥匙串\n服务器：ani.oooai.org")
+            Text("凭据只保存在本机钥匙串\n服务：ani.oooai.org")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundColor(Color.gray.opacity(0.7))
                 .multilineTextAlignment(.center)
                 .padding(.bottom, 24)
         }
@@ -96,5 +94,19 @@ struct LoginView: View {
         isLoading = true
         defer { isLoading = false }
         await store.signIn(email: email, password: password, twoFactorCode: code2fa)
+    }
+}
+
+/// iOS 15 下 SecureField 没有 textContentType 的便捷写法，这里包一层
+private struct SecureTextField: View {
+    let placeholder: String
+    @Binding var text: String
+
+    var body: some View {
+        SecureField(placeholder, text: $text)
+            .textContentType(.password)
+            .padding(14)
+            .background(Color(.secondarySystemBackground))
+            .cornerRadius(10)
     }
 }

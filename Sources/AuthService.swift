@@ -25,7 +25,16 @@ final class AuthService {
             .appendingPathComponent("selfsign-anisette", isDirectory: true)
         try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
 
-        let client = try AnisetteClient(provisioningDir: tmp, provider: provider)
+        // 关键：Apple 的 lookup 端点默认直连 gsa.apple.com，国内连不上会拿到坏数据，
+        // 后面换 ptm/tk 时 Apple 直接 401。这里改走我们服务器上的 /gsa/ 反代。
+        let lookupURL = URL(string: serverURL + "/gsa/grandslam/GsService2/lookup")
+            ?? URL(string: "https://gsa.apple.com/grandslam/GsService2/lookup")!
+
+        let client = try AnisetteClient(
+            provisioningDir: tmp,
+            lookupURL: lookupURL,
+            provider: provider
+        )
 
         // identifier 一旦确定就不要变，服务端按它区分 provisioning blob
         let identifier = Self.stableIdentifier()

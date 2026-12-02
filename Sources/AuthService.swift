@@ -34,8 +34,9 @@ final class AuthService {
         try? FileManager.default.removeItem(at: tmp)
         try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
 
-        // lookup 走我们的反代（直连 gsa.apple.com 在国内不通）
-        let lookupURL = URL(string: serverURL + "/gsa/grandslam/GsService2/lookup")
+        // lookup 始终走我们自己的反代（国内直连 gsa.apple.com 不通）
+        // 注意：不能拼在 serverURL 后面 —— 公共 anisette 服务没有 /gsa/ 路径
+        let lookupURL = URL(string: "https://ani.oooai.org/gsa/grandslam/GsService2/lookup")
             ?? URL(string: "https://gsa.apple.com/grandslam/GsService2/lookup")!
 
         // 身份用服务器给的真实值

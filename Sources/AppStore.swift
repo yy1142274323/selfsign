@@ -10,8 +10,12 @@ final class AppStore: ObservableObject {
     @Published var lastError: String?
     @Published var isWorking = false
 
-    /// 内置 anisette 服务
-    let anisetteURL = "https://ani.oooai.org"
+    /// anisette 数据源：用公共服务器（我们的自建容器从未成功 provisioning 过，
+    /// 生成的 cpim 会被 Apple 判为无效 → -29003 environment mismatch）
+    let anisetteURL = "https://ani.sidestore.io"
+
+    /// Apple 请求的中转站（国内直连 gsa.apple.com 不通）
+    let proxyBase = "https://ani.oooai.org"
 
     private let appsKey = "signed_apps"
 

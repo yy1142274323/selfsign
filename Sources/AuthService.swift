@@ -19,28 +19,57 @@ final class AuthService {
             throw SignerError.signingFailed("anisette 地址无效")
         }
 
+        // 1. 先问服务器「你是谁」——client_info / user_agent
+        //    Apple 从 2026-10 起会校验：anisette 数据 provision 时的平台身份，
+        //    必须和后续请求头里的 X-Mme-Client-Info 一致，否则 PTM/TK 阶段 401。
+        let identity = try await fetchServerIdentity(base: serverURL)
+        print("[SelfSign] server identity: \(identity.clientInfo)")
+
         let provider = RemoteAnisetteDataProvider(serverURL: url)
 
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("selfsign-anisette", isDirectory: true)
         try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
 
-        // 关键：Apple 的 lookup 端点默认直连 gsa.apple.com，国内连不上会拿到坏数据，
-        // 后面换 ptm/tk 时 Apple 直接 401。这里改走我们服务器上的 /gsa/ 反代。
+        // 2. lookup 走我们的反代（直连 gsa.apple.com 在国内不通）
         let lookupURL = URL(string: serverURL + "/gsa/grandslam/GsService2/lookup")
             ?? URL(string: "https://gsa.apple.com/grandslam/GsService2/lookup")!
 
+        // 3. 关键：把服务器身份原样传给客户端，两边必须完全一致
         let client = try AnisetteClient(
             provisioningDir: tmp,
+            clientInfo: identity.clientInfo,
+            userAgent: identity.userAgent,
             lookupURL: lookupURL,
             provider: provider
         )
 
-        // identifier 一旦确定就不要变，服务端按它区分 provisioning blob
         let identifier = Self.stableIdentifier()
         let (headers, _) = try await client.getAnisetteData(identifier: identifier)
 
-        return try AnisetteDataManager.validateAndCreateAnisetteData(from: headers)
+        var data = try AnisetteDataManager.validateAndCreateAnisetteData(from: headers)
+        // 双保险：把 clientInfo / userAgent 强制对齐服务器
+        data.clientInfo = identity.clientInfo
+        data.userAgent = identity.userAgent
+        return data
+    }
+
+    /// 从 anisette 服务读取真实的平台身份
+    private func fetchServerIdentity(base: String) async throws -> (clientInfo: String, userAgent: String) {
+        guard let url = URL(string: base + "/v3/client_info") else {
+            throw SignerError.signingFailed("anisette 地址无效")
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 20
+        let (data, _) = try await URLSession.shared.data(for: req)
+
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let ci = obj["client_info"] as? String,
+              let ua = obj["user_agent"] as? String
+        else {
+            throw SignerError.signingFailed("anisette 服务返回异常")
+        }
+        return (ci, ua)
     }
 
     /// 完整登录（含 2FA 回调）

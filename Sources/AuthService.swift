@@ -27,15 +27,18 @@ final class AuthService {
 
         let provider = RemoteAnisetteDataProvider(serverURL: url)
 
+        // 关键：每次登录前清掉本地缓存的 provisioning 状态
+        // （之前失败尝试留下的坏 blob 会让 Apple 一直 401）
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("selfsign-anisette", isDirectory: true)
+        try? FileManager.default.removeItem(at: tmp)
         try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
 
-        // 2. lookup 走我们的反代（直连 gsa.apple.com 在国内不通）
+        // lookup 走我们的反代（直连 gsa.apple.com 在国内不通）
         let lookupURL = URL(string: serverURL + "/gsa/grandslam/GsService2/lookup")
             ?? URL(string: "https://gsa.apple.com/grandslam/GsService2/lookup")!
 
-        // 3. 关键：把服务器身份原样传给客户端，两边必须完全一致
+        // 身份用服务器给的真实值
         let client = try AnisetteClient(
             provisioningDir: tmp,
             clientInfo: identity.clientInfo,
@@ -44,7 +47,10 @@ final class AuthService {
             provider: provider
         )
 
-        let identifier = Self.stableIdentifier()
+        // 每次登录生成全新 identifier：不复用可能已损坏的 provisioning 记录
+        let identifier = UUID()
+        print("[SelfSign] fresh anisette identifier: \(identifier.uuidString)")
+
         let (headers, _) = try await client.getAnisetteData(identifier: identifier)
 
         var data = try AnisetteDataManager.validateAndCreateAnisetteData(from: headers)

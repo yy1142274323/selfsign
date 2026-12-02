@@ -37,8 +37,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.oooai.selfsign
         INFOPLIST_FILE: Sources/Info.plist
         PRODUCT_NAME: SelfSign
-        MARKETING_VERSION: "0.6.0"
-        CURRENT_PROJECT_VERSION: "6"
+        MARKETING_VERSION: "0.7.0"
+        CURRENT_PROJECT_VERSION: "7"
         GENERATE_INFOPLIST_FILE: "NO"
         SWIFT_OBJC_BRIDGING_HEADER: Sources/SelfSign-Bridging-Header.h
         OTHER_LDFLAGS: "-ObjC"

@@ -34,30 +34,29 @@ final class AuthService {
         try? FileManager.default.removeItem(at: tmp)
         try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
 
-        // lookup 始终走我们自己的反代（国内直连 gsa.apple.com 不通）
-        // 注意：不能拼在 serverURL 后面 —— 公共 anisette 服务没有 /gsa/ 路径
+        // 2. 关键：用 AnisetteKit 自带的「新系统」身份（macOS 26.6）
+        //    Apple 2026-10 之后要求 client_info 里的系统版本足够新，
+        //    旧版本（macOS 13.1 甚至 10.12）会被判 -29003 / -80045。
+        //    iloader v2.4.3（2026-12-02）正是靠「改用更新的 macOS 版本」修好的。
         let lookupURL = URL(string: "https://ani.oooai.org/gsa/grandslam/GsService2/lookup")
             ?? URL(string: "https://gsa.apple.com/grandslam/GsService2/lookup")!
 
-        // 身份用服务器给的真实值
         let client = try AnisetteClient(
             provisioningDir: tmp,
-            clientInfo: identity.clientInfo,
-            userAgent: identity.userAgent,
             lookupURL: lookupURL,
             provider: provider
         )
 
-        // 每次登录生成全新 identifier：不复用可能已损坏的 provisioning 记录
+        // 每次登录生成全新 identifier（配合「Reset Anisette State」）
         let identifier = UUID()
         print("[SelfSign] fresh anisette identifier: \(identifier.uuidString)")
 
         let (headers, _) = try await client.getAnisetteData(identifier: identifier)
 
         var data = try AnisetteDataManager.validateAndCreateAnisetteData(from: headers)
-        // 双保险：把 clientInfo / userAgent 强制对齐服务器
-        data.clientInfo = identity.clientInfo
-        data.userAgent = identity.userAgent
+        // 强制使用新版本身份，覆盖服务端返回的旧值
+        data.clientInfo = AnisetteConstants.defaultClientInfo
+        data.userAgent = AnisetteConstants.defaultUserAgent
         return data
     }
 
